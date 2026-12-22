@@ -37,8 +37,11 @@ The runner prints `seat progress log: <path>` on stderr. The log path is `<promp
 
 ```text
 [seat] start provider=<id> model=<model> effort=<effort> mode=<read-only|write>
+[seat] served gpt-6.2-sol=5 gpt-6.3-astra=1
 [seat] end status=<completed|failed> exit=<code>
 ```
+
+The optional `served` line appears when Ramp Router logs identify the models that served the Codex seat. A trailing `partial` means the lookup hit its time or pass limit before the request list settled.
 
 The runner returns the child's exit code. When the child exits 0 with no answer, the runner logs `[seat] empty answer; retrying once` and runs it again. A second empty answer exits 3, logs `reason=empty-answer` on the end marker, and prints an error. Treat exit 3 like a failed spawn and fall back per the caller's rules. The pane reads the end marker or the background task's notification. Call `TaskStop` on the background command to stop the seat.
 

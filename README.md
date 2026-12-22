@@ -43,6 +43,14 @@ An Agent that leaves Claude Code's agent list without a reported outcome shows a
 
 The pane reads a seat from any Bash call whose command runs `seat-run.mjs <provider> <cwd> <model> <effort> <prompt-file>`. The pane follows the seat's log at `<prompt-file without its extension>.seat.log`. The seat ends when the log contains `[seat] end status=<completed|failed> exit=<code>` or the background task's notification arrives.
 
+```text
+[seat] start provider=<id> model=<model> effort=<effort> mode=<read-only|write>
+[seat] served gpt-6.2-sol=5 gpt-6.3-astra=1
+[seat] end status=<completed|failed> exit=<code>
+```
+
+The optional `served` line appears when Ramp Router logs identify the models that served the Codex seat. The pane shows their request counts next to the outcome and marks a lookup that ran out of time as partial.
+
 The same Bash command can write the brief with a heredoc before starting the seat.
 
 Read the [seat skill](skills/seat/SKILL.md) before starting a seat. The runner needs Node.js. Its `codex` provider needs the installed, authenticated `openai-codex` companion plugin. The provider discovers the newest companion under `~/.claude/plugins/cache/openai-codex/codex/*/scripts/codex-companion.mjs`.
