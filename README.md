@@ -49,7 +49,7 @@ The pane reads a seat from any Bash call whose command runs `seat-run.mjs <provi
 [seat] end status=<completed|failed> exit=<code>
 ```
 
-The optional `served` line appears when Ramp Router logs identify the models that served the Codex seat. The pane shows their request counts next to the outcome and marks a lookup that ran out of time as partial.
+The optional `served` line appears when Ramp Router logs identify the models that served the Codex seat. The pane lists those models next to the outcome, the most-used first, and marks a lookup that ran out of time as partial.
 
 The same Bash command can write the brief with a heredoc before starting the seat.
 
