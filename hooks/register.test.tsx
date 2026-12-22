@@ -64,6 +64,78 @@ for (const status of ['completed', 'failed'] as const) {
   })
 }
 
+for (const scenario of ['finished', 'notification first', 'running'] as const) {
+  test(`served model display: ${scenario}`, async ($, on) => {
+    const clock = mock.clock(on)
+    const progress = '[seat] start provider=codex model=subagent-auto effort=high mode=read-only\nWorking on the brief\n'
+    const served = '[seat] served gpt-6.2-sol=5 gpt-6.3-astra=1 partial\n'
+    const end = '[seat] end status=completed exit=0\n'
+    let log = scenario === 'finished' ? progress + served + end
+      : scenario === 'running' ? progress + served : progress
+    let stored: PaneState | undefined
+    let callId = ''
+    on('state.set', { plugin: 'model-seats', key: 'seats' }, (_, e, next) => {
+      stored = e.value.value
+      return next(e)
+    })
+    on('session.start', (_, e) => ({ cwd: e.cwd }))
+    on('command.register', (_, e) => ({ value: { command: e.name } }))
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('prompt.submit', (_, e) => ({ text: e.text }))
+    on('fs.stat', () => ({ value: { kind: 'file', size: log.length, mtimeMs: 0, isLink: false } }))
+    on('fs.read', () => ({ value: log }))
+    on('tool.call', (_, e) => {
+      callId = e.tool_use_id
+      return { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' } }
+    })
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.tool.call({ tool: 'Bash', command: COMMAND.replace('gpt-6.1-terra', 'subagent-auto'), run_in_background: true })
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    if (scenario === 'notification first') {
+      await $.prompt.submit({
+        text: `<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>${callId}</tool-use-id>\n<status>killed</status>\n</task-notification>`,
+        wait: false,
+        origin: { kind: 'task-notification' },
+      })
+      const endedAt = stored?.rows[0]?.endedAt
+      expect(endedAt).toBeDefined()
+      expect((await ui.find({ type: 'Text', text: /^  stopped$/ }))?.text).toBe('  stopped')
+      log = progress + served + end
+      await clock.advance(1500)
+      expect((await ui.find({ type: 'Text', text: /^  stopped ·/ }))?.text).toBe('  stopped · gpt-6.2-sol ×5, gpt-6.3-astra ×1 (partial)')
+      expect(stored?.rows[0]?.endedAt).toBe(endedAt)
+    } else {
+      await clock.advance(1500)
+      if (scenario === 'running') {
+        expect((await ui.find({ type: 'Text', text: /^  Working on the brief$/ }))?.text).toBe('  Working on the brief')
+        expect(await ui.find({ type: 'Text', text: /gpt-6\.2-sol/ })).toBeUndefined()
+      } else {
+        expect((await ui.find({ type: 'Text', text: /^  completed ·/ }))?.text).toBe('  completed · gpt-6.2-sol ×5, gpt-6.3-astra ×1 (partial)')
+      }
+    }
+    await ui.unmount()
+  })
+}
+
+test('a served line that names a model twice is not shown', async ($, on) => {
+  const clock = mock.clock(on)
+  const log = '[seat] start provider=codex model=subagent-auto effort=high mode=read-only\n[seat] served gpt-6.2-sol=1 gpt-6.2-sol=2\n[seat] end status=completed exit=0\n'
+  on('session.start', (_, e) => ({ cwd: e.cwd }))
+  on('command.register', (_, e) => ({ value: { command: e.name } }))
+  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('fs.stat', () => ({ value: { kind: 'file', size: log.length, mtimeMs: 0, isLink: false } }))
+  on('fs.read', () => ({ value: log }))
+  on('tool.call', () => ({
+    result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: 'b1' },
+  }))
+  await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+  await $.tool.call({ tool: 'Bash', command: COMMAND.replace('gpt-6.1-terra', 'subagent-auto'), run_in_background: true })
+  await clock.advance(1500)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect((await ui.find({ type: 'Text', text: /^  completed/ }))?.text).toBe('  completed')
+  await ui.unmount()
+})
+
 test('an agent named read-only appears as a writing seat', async ($, on) => {
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('tool.call', () => ({

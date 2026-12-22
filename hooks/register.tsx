@@ -1,15 +1,16 @@
 import { atom, read, update } from 'claude-code'
 import type { AgentInfo, Register, StateDollar } from 'claude-code'
 
-import type { AgentSeat, PaneState, RunnerSeat, Seat, SeatStatus } from '../types'
+import type { AgentSeat, PaneState, RunnerSeat, Seat, SeatStatus, Served } from '../types'
 
 const PANE = 'model-seats'
 const TITLE = 'Model seats'
 const KEEP = 20
 const TAIL_BYTES = 4096
+const SERVED_GRACE_MS = 4500
 
 const seats = atom({ plugin: 'model-seats', key: 'seats' } as const, { rows: [], dismissed: [] }, {
-  shape: 'seats-4',
+  shape: 'seats-5',
 })
 const now = atom({ plugin: 'model-seats', key: 'now' } as const, 0)
 
@@ -138,9 +139,31 @@ export function parseSeat(command: string): Omit<RunnerSeat, 'id' | 'task' | 'st
 }
 
 const SEAT_END = /^\[seat\] end status=(completed|failed) exit=\d+$/gm
+const SEAT_START = /^\[seat\] start /m
+const SEAT_SERVED = /^\[seat\] served(?: |$)/
+
+function readServed(text: string): Served | undefined {
+  const line = text.split(SEAT_START).pop()?.split('\n').reverse().find(one => SEAT_SERVED.test(one))
+  if (line === undefined) return undefined
+  const entries = line.slice('[seat] served '.length).split(' ')
+  const partial = entries[entries.length - 1] === 'partial'
+  if (partial) entries.pop()
+  const models: Served['models'] = []
+  const names = new Set<string>()
+  for (const entry of entries) {
+    const match = /^([A-Za-z0-9][A-Za-z0-9._:-]{0,79})=([1-9]\d*)$/.exec(entry)
+    const model = match?.[1]
+    const count = Number(match?.[2])
+    if (model === undefined || !Number.isSafeInteger(count) || names.has(model)) return undefined
+    names.add(model)
+    models.push({ model, count })
+  }
+
+  return models.length ? { models, partial } : undefined
+}
 
 function lastLine(text: string): string {
-  const lines = text.split('\n').filter(line => line.trim() !== '')
+  const lines = text.split('\n').filter(line => line.trim() !== '' && !SEAT_SERVED.test(line))
   const line = lines[lines.length - 1] ?? ''
 
   return line.replace(/^\[seat\] /, '')
@@ -212,18 +235,19 @@ export const register: Register = on => {
         agents = await $.agent.list()
       } catch {
       }
-      const live = list.filter((seat): seat is RunnerSeat => seat.kind === 'seat' && seat.status === 'running')
-      const changes = new Map<string, Partial<RunnerSeat>>()
-      for (const seat of live) {
+      const tick = Date.now()
+      const changes = new Map<string, { last: string; end?: { status: SeatStatus; endedAt: number }; served?: Served }>()
+      for (const seat of list) {
+        if (seat.kind !== 'seat' || (seat.status !== 'running' && (seat.served !== undefined
+          || seat.endedAt === undefined || tick - seat.endedAt >= SERVED_GRACE_MS))) continue
         try {
           const { size } = await $.fs.stat(seat.log)
           const offset = Math.max(0, size - TAIL_BYTES)
           const text = await $.fs.read(seat.log, { offset, length: TAIL_BYTES })
           const last = lastLine(text)
-          const turn = [...text.matchAll(SEAT_END)].pop()?.[1] as SeatStatus | undefined
-          if (last !== seat.last || turn !== undefined) {
-            changes.set(seat.id, { last, ...(turn ? { status: turn, endedAt: Date.now() } : {}) })
-          }
+          const status = [...text.matchAll(SEAT_END)].pop()?.[1] as SeatStatus | undefined
+          const end = status === undefined ? undefined : { status, endedAt: Date.now() }
+          changes.set(seat.id, { last, end, served: readServed(text) })
         } catch {
         }
       }
@@ -236,8 +260,17 @@ export const register: Register = on => {
             return { ...seat, status: 'ended' as const, endedAt: Date.now() }
           }
 
-          return seat.kind === 'seat' && seat.status === 'running' && changes.has(seat.id)
-            ? { ...seat, ...changes.get(seat.id) } : seat
+          const change = seat.kind === 'seat' ? changes.get(seat.id) : undefined
+          if (seat.kind !== 'seat' || change === undefined) return seat
+          if (seat.status !== 'running') {
+            return !seat.served && change.served ? { ...seat, served: change.served } : seat
+          }
+          if (change.end) {
+            return { ...seat, last: change.last, ...change.end,
+              ...(change.served ? { served: change.served } : {}) }
+          }
+
+          return change.last === seat.last ? seat : { ...seat, last: change.last }
         })
         for (const agent of agents ?? []) {
           const status: SeatStatus = agent.taskStatus === 'killed' ? 'stopped'
@@ -365,6 +398,10 @@ export const register: Register = on => {
               : [model, seat.effort, seat.isReadOnly ? 'read-only' : 'write', seat.agent])
               .filter(Boolean)
               .join(' · ')
+            const served = !isLive && seat.kind === 'seat' ? seat.served : undefined
+            const status = served
+              ? `${seat.status} · ${served.models.map(({ model, count }) => `${model} ×${count}`).join(', ')}${served.partial ? ' (partial)' : ''}`
+              : seat.status
 
             return (
               <Box flexDirection="column" marginTop={1}>
@@ -376,7 +413,7 @@ export const register: Register = on => {
                   <Text dimColor>{took}</Text>
                 </Text>
                 <Text dimColor>{clip(`  ${tags}`, width)}</Text>
-                <Text dimColor>{clip(`  ${isLive ? seat.last : seat.status}`, width)}</Text>
+                <Text dimColor>{clip(`  ${isLive ? seat.last : status}`, width)}</Text>
               </Box>
             )
           })}

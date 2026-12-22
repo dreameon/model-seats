@@ -1,5 +1,7 @@
 export type SeatStatus = 'running' | 'completed' | 'failed' | 'interrupted' | 'stopped' | 'ended'
 
+export type Served = { models: Array<{ model: string; count: number }>; partial: boolean }
+
 export type SeatCommon = {
   id: string
   task: string
@@ -19,6 +21,7 @@ export type RunnerSeat = SeatCommon & {
   isReadOnly: boolean
   agent?: string
   log: string
+  served?: Served
 }
 
 export type AgentSeat = SeatCommon & {
