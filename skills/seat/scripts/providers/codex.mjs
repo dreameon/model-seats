@@ -1,6 +1,7 @@
 import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { lookupServed } from "./router-served.mjs";
 
 /** @type {import("../seat-run.mjs").Provider} */
 export const codex = {
@@ -17,6 +18,6 @@ export const codex = {
     const args = [companion, "task", "--cwd", req.cwd, "--effort", req.effort, "--prompt-file", req.combinedPromptFile];
     if (req.model !== "default") args.push("--model", req.model);
     if (req.mode !== "read-only") args.push("--write");
-    return { command: "node", args, finalAnswer: stdout => stdout };
+    return { command: "node", args, finalAnswer: stdout => stdout, served: lookupServed };
   },
 };
