@@ -400,7 +400,7 @@ export const register: Register = on => {
               .join(' · ')
             const served = !isLive && seat.kind === 'seat' ? seat.served : undefined
             const status = served
-              ? `${seat.status} · ${served.models.map(({ model, count }) => `${model} ×${count}`).join(', ')}${served.partial ? ' (partial)' : ''}`
+              ? `${seat.status} · ${served.models.map(({ model }) => model).join(', ')}${served.partial ? ' (partial)' : ''}`
               : seat.status
 
             return (

@@ -102,7 +102,7 @@ for (const scenario of ['finished', 'notification first', 'running'] as const) {
       expect((await ui.find({ type: 'Text', text: /^  stopped$/ }))?.text).toBe('  stopped')
       log = progress + served + end
       await clock.advance(1500)
-      expect((await ui.find({ type: 'Text', text: /^  stopped ·/ }))?.text).toBe('  stopped · gpt-6.2-sol ×5, gpt-6.3-astra ×1 (partial)')
+      expect((await ui.find({ type: 'Text', text: /^  stopped ·/ }))?.text).toBe('  stopped · gpt-6.2-sol, gpt-6.3-astra (partial)')
       expect(stored?.rows[0]?.endedAt).toBe(endedAt)
     } else {
       await clock.advance(1500)
@@ -110,7 +110,7 @@ for (const scenario of ['finished', 'notification first', 'running'] as const) {
         expect((await ui.find({ type: 'Text', text: /^  Working on the brief$/ }))?.text).toBe('  Working on the brief')
         expect(await ui.find({ type: 'Text', text: /gpt-6\.2-sol/ })).toBeUndefined()
       } else {
-        expect((await ui.find({ type: 'Text', text: /^  completed ·/ }))?.text).toBe('  completed · gpt-6.2-sol ×5, gpt-6.3-astra ×1 (partial)')
+        expect((await ui.find({ type: 'Text', text: /^  completed ·/ }))?.text).toBe('  completed · gpt-6.2-sol, gpt-6.3-astra (partial)')
       }
     }
     await ui.unmount()

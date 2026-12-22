@@ -1,6 +1,6 @@
 {
   "name": "model-seats",
-  "version": "0.3.7",
+  "version": "0.3.8",
   "description": "Run models as subagent seats and show their model, effort, status, and latest log line in a side pane",
   "types": "./types/index.d.ts"
 }
